@@ -51,7 +51,7 @@ export async function prepareReleaseActivity(batch, {
   const knownGroups = allGroups.filter(group => sectionedIds.has(group.id) || !group.from || group.from <= date);
   const groups = knownGroups.filter(group => sectionedIds.has(group.id));
   assert.ok(groups.length, 'Release has no group pages');
-  assert.ok(approved.groups.every(group => groups.some(current => current.id === group.id)), 'Release cannot drop an existing activity group');
+  assert.ok(approved.groups.every(group => knownGroups.some(current => current.id === group.id)), 'Release cannot drop an existing activity group');
   const firstInput = JSON.parse(await readFile(path.join(batch, date, `${groups[0].id}.input.json`), 'utf8'));
   const parsedCutoff = firstInput.cutoff ? Math.floor(Date.parse(firstInput.cutoff) / 1000) : NaN;
   const end = Number.isFinite(parsedCutoff) && parsedCutoff >= startOf(date) + 86400 ? parsedCutoff : startOf(date) + 86400;
@@ -74,7 +74,7 @@ export async function prepareReleaseActivity(batch, {
   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
   const bounds = { week: startOf(date) - ((weekday + 6) % 7) * 86400, month: startOf(`${date.slice(0, 7)}-01`), all: 0 };
   const stats = { ranks: Object.fromEntries(Object.entries(bounds).map(([id, start]) => [id, summarize(rows, start, end)])), daily: {} };
-  const groupStats = Object.fromEntries(groups.map(({ id }) => [id,
+  const groupStats = Object.fromEntries(knownGroups.map(({ id }) => [id,
     Object.fromEntries(Object.entries(bounds).map(([period, start]) => [
       period, summarize(rows.filter(row => row.group === id), start, end),
     ])),
@@ -91,7 +91,7 @@ export async function prepareReleaseActivity(batch, {
   const out = path.join(batch, 'activity');
   await mkdir(path.join(out, 'avatars'), { recursive: true, mode: 0o700 });
   const snapshot = structuredClone(approved);
-  for (const { id } of groups) {
+  for (const { id } of knownGroups) {
     if (!snapshot.groups.some(group => group.id === id)) {
       snapshot.groups.push({ id, available: false, first: null, last: null, ranks: {}, daily: {} });
     }
@@ -140,6 +140,8 @@ export async function prepareReleaseActivity(batch, {
   for (const group of snapshot.groups) {
     if (groupStats[group.id]) {
       group.ranks = Object.fromEntries(Object.entries(groupStats[group.id]).map(([period, stat]) => [period, ranking(stat)]));
+    }
+    if (stats.daily[group.id]) {
       group.daily[date] = ranking(stats.daily[group.id]);
     }
     const own = rows.filter(r => r.group === group.id);
