@@ -32,6 +32,7 @@ function fileLabel(text) {
 function sanitizeResources(resources, where, warnings) {
   if (!Array.isArray(resources) || !resources.length) return undefined;
   const kept = [];
+  const seen = new Set();
   for (const r of resources) {
     try {
       const url = new URL(r?.url);
@@ -39,9 +40,17 @@ function sanitizeResources(resources, where, warnings) {
         warnings.push(`${where}: dropped non-public resource URL ${r?.url}`);
         continue;
       }
+      const allowQuery = url.hostname === 'mp.weixin.qq.com' && url.pathname === '/s';
+      if (!allowQuery && url.search) {
+        url.search = '';
+        warnings.push(`${where}: stripped query string from resource URL ${r?.url}`);
+      }
+      const cleanUrl = url.toString();
+      if (seen.has(cleanUrl)) continue;
+      seen.add(cleanUrl);
       const kind = DAILY_RESOURCE_KINDS.has(r?.kind) ? r.kind : 'article';
       const label = typeof r?.label === 'string' && r.label.trim() ? r.label.trim() : url.hostname;
-      kept.push({ kind, label, url: r.url });
+      kept.push({ kind, label, url: cleanUrl });
     } catch {
       warnings.push(`${where}: dropped invalid resource ${JSON.stringify(r)}`);
     }

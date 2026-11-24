@@ -201,14 +201,19 @@ export async function publish(options, { env = process.env, log = console.log, s
   const verify = env.VERIFY_PUBLICATION || path.join(botDir, 'skill/scripts/verify-publication.mjs');
   const git = args => sh('git', ['-C', rootDir, ...args]);
   const steps = options.noPush
-    ? ['release', 'commit']
-    : ['release', 'commit', 'push', 'deploy', ...(options.verify ? ['verify'] : []), ...(existsSync(draft) ? ['message'] : [])];
+    ? ['release', 'test', 'commit']
+    : ['release', 'test', 'commit', 'push', 'deploy', ...(options.verify ? ['verify'] : []), ...(existsSync(draft) ? ['message'] : [])];
   log(`发布（依次）：${steps.join(' -> ')}`);
 
   if (!existsSync(path.join(batch, 'issues.json'))) throw new Error(`Missing ${path.join(batch, 'issues.json')}; run finish first`);
   if (options.verify && !existsSync(verify)) throw new Error(`Missing ${verify}`);
   if (git(['branch', '--show-current']) !== 'main') throw new Error(`${rootDir} is not on main`);
-  if (git(['status', '--porcelain', '--', 'data'])) throw new Error(`${rootDir}/data has uncommitted changes`);
+  const dirtyData = git(['status', '--porcelain', '--', 'data']).split('\n').filter(Boolean);
+  if (dirtyData.length && dirtyData.every(line => line.trim() === 'M data/link-previews.json')) {
+    git(['checkout', '--', 'data/link-previews.json']);
+  } else if (dirtyData.length) {
+    throw new Error(`${rootDir}/data has uncommitted changes`);
+  }
   if (options.dryRun) return 0;
   git(['pull', '--ff-only', '--quiet']);
 
@@ -236,6 +241,7 @@ export async function publish(options, { env = process.env, log = console.log, s
       ...(withExternal ? ['--external-draft', final, ...(withSelection ? ['--external-selection', selection] : [])] : [])] }, logs));
     await run({ name: 'link-previews', env: childEnv, args: [path.join(botDir, 'scripts/fetch-link-previews.mjs'), '--batch', batch] }, logs)
       .catch(error => log(`[警告] link-previews 未完成（不阻断发布）：${error.message}`));
+    await step('test', () => sh('npm', ['test'], { cwd: rootDir, env: childEnv }));
     await step('commit', () => {
       git(['add', '--', 'data']);
       git(['commit', '--quiet', '-m', commitSubject(date)]);

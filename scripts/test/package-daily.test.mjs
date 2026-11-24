@@ -57,17 +57,24 @@ test('packageDaily packages Antigravity drafts, auto-mounts media attachments, a
       emphasis: ['测试了新框架并晒出对比截图', '不存在的片段会被自动丢弃'],
       aiComment: '截图配 PDF，这波汇报比周报还正规。',
       evidence_ids: ['m0001', 'm0002', 'm0003'],
-      resources: [{ kind: 'code', label: '框架仓库', url: 'https://github.com/example/framework?tab=readme' }],
+      resources: [
+        { kind: 'code', label: '框架仓库', url: 'https://github.com/example/framework?tab=readme' },
+        { kind: 'code', label: '框架仓库重复', url: 'https://github.com/example/framework?utm_source=wechat' },
+        { kind: 'article', label: '公众号原文', url: 'https://mp.weixin.qq.com/s?__biz=MzA=&mid=1&idx=1&sn=abc' },
+      ],
     }],
     image_alts: { m0002: '新框架基准对比截图' },
   }));
 
   const { issues, botInput, warnings } = await packageDaily({ date, batch, log: () => {} });
-  assert.equal(warnings.length, 1);
+  assert.equal(warnings.length, 3);
   const g1 = issues[0].pages.find(p => p.id === 'group-1');
   assert.equal(g1.stories.length, 1);
   assert.deepEqual(g1.stories[0].emphasis, ['测试了新框架并晒出对比截图']);
-  assert.equal(g1.stories[0].resources[0].url, 'https://github.com/example/framework?tab=readme');
+  assert.deepEqual(g1.stories[0].resources.map(r => r.url), [
+    'https://github.com/example/framework',
+    'https://mp.weixin.qq.com/s?__biz=MzA=&mid=1&idx=1&sn=abc',
+  ]);
   assert.equal(g1.stories[0].discussion.length, 3);
   assert.deepEqual(g1.stories[0].discussion[1].attachments, [
     { kind: 'image', src: 'attachments/media/imgmd5.jpg', alt: '新框架基准对比截图' },
