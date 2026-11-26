@@ -339,11 +339,12 @@ export async function collect(options, {
   if (options.fromSteps.length && !existsSync(path.join(batch, date))) {
     throw new Error(`--from-step continues an existing batch, but ${path.join(batch, date)} does not exist; check --batch`);
   }
-  const throughNow = options.throughNow ?? (date === beijingYesterday());
+  const throughNow = options.throughNow ?? false;
   const steps = selectSteps(buildCollectPlan({ date, batch, external, throughNow }), options.fromSteps);
 
   log(`批次目录 ${batch}\n外部资讯 ${external}`);
-  if (throughNow) log(`  窗口：${date} 00:00 至生成时刻（上一完整自然日 + 今日截至当下）`);
+  if (throughNow) log(`  窗口：${date} 00:00 至生成时刻（显式 --through-now）`);
+  else log(`  窗口：${date} 00:00–24:00（严格北京时间自然日，避免跨日重复）`);
   if (steps.main.length) log(`  主线（依次）：${steps.main.map(step => step.name).join(' -> ')}`);
   if (steps.external) log(`  并行：${steps.external.name}`);
   const missing = missingEnv(steps, env);

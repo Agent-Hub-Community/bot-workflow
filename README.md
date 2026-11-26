@@ -11,7 +11,7 @@
 ## 日报 4 步流程
 
 ```text
-1. daily.mjs collect D        本地串行：微信采集（最新期默认 --through-now 截到生成时刻）-> 纯本地解图 -> 活跃榜；并行：外部资讯候选
+1. daily.mjs collect D        本地串行：微信采集（默认严格北京时间自然日 D 00:00–24:00）-> 纯本地解图 -> 活跃榜；并行：外部资讯候选
         |
 2. Antigravity 并行 subagent  每群 1 个 subagent（直接 read_file 看关键图）直出含 tldr/points/refs/Bot 锐评的 draft.json；
         |                     外部资讯 subagent 同步核实一手来源并直出 reviewed-final.json
