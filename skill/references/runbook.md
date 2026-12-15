@@ -80,16 +80,17 @@ node "$BOT/scripts/check-bot.mjs" "$BATCH/bot-input.json" "$REPORTS/$D-AgentHub�
 # 单日发布
 node "$BOT/scripts/daily.mjs" publish "$D" --batch "$BATCH" --external "$EXTERNAL" --verify
 
-# 多日补发：前几期只做本地入库+commit（0 秒），最后一期统一 push + deploy + verify
+# 多日补发：前几期只做本地入库和提交，最后一期统一 push + deploy + verify
 node "$BOT/scripts/daily.mjs" publish "$D1" --batch "$BATCH1" --external "$EXTERNAL1" --no-push
 node "$BOT/scripts/daily.mjs" publish "$D2" --batch "$BATCH2" --external "$EXTERNAL2" --verify
 ```
 
-依次执行：`newspaper/scripts/release.mjs --skip-build`（纯数据入库：日报 + 附件 + 头像 + 外部资讯，不要求本地 `FEEDBACK_API_URL` 也不重复编 `dist/`）→ 增量 `fetch-link-previews.mjs` → `git commit` → `git push origin main` → `gh run watch` 等待 GitHub Actions 跑完 `npm test`、公开构建与 Pages 部署 → 把导览草稿首行改成 `日报已上线`。
+最终发布走 `newspaper/scripts/release.mjs`。先确认 `FEEDBACK_API_URL` 和既有 Cloudflare 账号配置可用。默认不登记 D1。若已获准登记且配置好 `WRANGLER_BIN`，追加 `--local-build`。前几期使用 `--no-push` 时不追加此选项，保留本地暂存，最后一期统一检查。只预览时不运行发布命令。
 
-- 如需本地运行完整公开构建与 D1 登记，可显式追加 `--local-build`。
-- 如需要额外线上回读核验，加 `--verify` 触发 `verify-publication.mjs`。
+1. 先入库并公开构建，按新目录补算有变化的向量，再构建一次。只有配置 `CLOUDFLARE_ACCOUNT_ID` 才调用向量服务。没有账号时仍要验证现有向量完整。
+2. 发布脚本依次运行 `node scripts/check-release-coverage.mjs --dir dist` 与 `node test/build.mjs --public`，三项资料都要覆盖最新周报周日。检查不通过时查看 `$BATCH/logs/release.log`，按[周报手册](weekly.md)补齐缺口，再从现有数据重新构建验证，避免重复导入。只有已授权发布的公开目录可以送到已配置的 Cloudflare Workers AI。候选、原始聊天、身份信息和密钥不得送入向量服务或提交到仓库。额度不足、认证失败或覆盖检查失败时停止推送，保留批次并报告缺口，不自动购买额度或升级套餐。
+3. 通过后完成单元测试、提交和推送。等待 GitHub Actions 部署完成，用 `--verify` 核对当期网页。检查线上 `search/vectors.json` 的 `missing` 为零、`sha256` 与本地一致。抽查检索 API 的 `query.semantic`，若为 `unavailable` 就报告本次只用了关键词检索。导览是草稿，未发群。
 
 ### 修旧刊期
 
-直接编辑 `$NEWSPAPER/data/editions/<date>.json` 或重新导入外部资讯，不动 `data/public-activity/`。
+直接编辑 `$NEWSPAPER/data/editions/<date>.json` 或重新导入外部资讯，不动 `data/public-activity/`。单独修订或补资料后，在 `$NEWSPAPER` 运行 `node scripts/release.mjs --skip-d1` 和 `npm test`，同样检查覆盖、提交范围和部署结果。

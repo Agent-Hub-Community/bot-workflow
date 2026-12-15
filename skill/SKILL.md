@@ -69,11 +69,11 @@ description: "基于 Antigravity（Gemini）与并行子任务（T3 Code `delega
    # 单日发布
    node "$BOT/scripts/daily.mjs" publish "$D" --batch "$BATCH" --external "$EXTERNAL" --verify
 
-   # 多日连发：前几期加 --no-push（0 秒本地入库提交），最后一期统一 push + deploy + verify
+   # 多日连发：前几期加 --no-push（仅本地入库提交），最后一期统一 push + deploy + verify
    node "$BOT/scripts/daily.mjs" publish "$D1" --batch "$BATCH1" --external "$EXTERNAL1" --no-push
    node "$BOT/scripts/daily.mjs" publish "$D2" --batch "$BATCH2" --external "$EXTERNAL2" --verify
    ```
-   默认向 `release.mjs` 传入 `--skip-build`：本地只做纯数据入库（日报 + 附件 + 头像 + 外部资讯 + 增量链接预览）与 `git commit`（无需本地配 `FEEDBACK_API_URL` 也不重复编 `dist/`），推送后由 GitHub Actions 统一跑全套 `npm test`、公开构建与 Pages 部署；如需本地执行完整公开构建与 D1 登记可显式加 `--local-build`。上线后自动将导览标题改为“日报已上线”。
+   多日补发只有前几期加 `--no-push`。最后一期统一构建、补算、复检和部署。不要直接推送暂存提交。
 
 ## 媒体、链接预览与性能红线（硬规范）
 
@@ -84,4 +84,4 @@ description: "基于 Antigravity（Gemini）与并行子任务（T3 Code `delega
 
 ## 资料库、机会与黑话
 
-资料库、机会和黑话默认每周随周报增量更新一次（见[周报流程](references/weekly.md)）。
+周报必做[三项增量](references/weekly.md)，各自从上次核实的 `through` 次日补到本周日。日报、周报、单独更新和旧刊修订每次发布前都要核对三项已覆盖最新周报周日，且公开目录的语义向量零缺失。执行 `node scripts/check-release-coverage.mjs --dir dist`，失败时补齐数据或向量并重新构建。

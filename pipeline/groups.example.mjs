@@ -14,4 +14,6 @@ export const chatrooms = {
   'group-7': 'GROUP-7-CHATROOM-ID@chatroom',
   'group-8': 'GROUP-8-CHATROOM-ID@chatroom',
   'group-9': 'GROUP-9-CHATROOM-ID@chatroom',
+  'group-10': 'GROUP-10-CHATROOM-ID@chatroom',
+  'group-11': 'GROUP-11-CHATROOM-ID@chatroom',
 };
