@@ -1,4 +1,5 @@
 import { mkdir, writeFile, access } from 'node:fs/promises';
+import { collectLatest, latestUrl } from '../lib/external-stream.mjs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -30,6 +31,7 @@ async function capture(name, url, collect) {
 }
 await capture('aihot', 'https://aihot.news/api/v1/hot-topics',
   () => get('https://aihot.news/api/v1/hot-topics'));
+await capture('aihotLatest', latestUrl, () => collectLatest(get, window));
 await capture('hf', `https://huggingface.co/api/daily_papers?date=${date}`, async () => {
   const rows = await get(`https://huggingface.co/api/daily_papers?date=${date}`);
   return rows.map(({ paper }) => ({ id: paper.id, title: paper.title, votes: paper.upvotes,
@@ -65,11 +67,15 @@ const cutoff = new Date().toISOString();
 const intersection = sources.hf.status === 'ok' && sources.alpha.status === 'ok'
   ? sources.hf.data.filter(p => p.rank <= 5 && sources.alpha.data.some(a =>
     a.rank <= 5 && new URL(a.url).pathname.split('/').at(-1) === p.id)).map(p => p.id) : null;
-const failed = Object.entries(sources).filter(([, value]) => value.status === 'failed').map(([key]) => key);
+if (sources.aihotLatest.data?.reachedStart === false) {
+  sources.aihotLatest.status = 'partial';
+  sources.aihotLatest.error = 'Feed ended before covering the edition start';
+}
+const failed = Object.entries(sources).filter(([, value]) => value.status !== 'ok').map(([key]) => key);
 await writeFile(path.join(output, 'discovery.json'), JSON.stringify({
   ...window, collectedAt: cutoff, sources, paperTop5Intersection: intersection,
   complete: failed.length === 0,
-  notes: ['Edition is the content date in Asia/Shanghai, not the generation date. AIHOT uses a rolling 48-hour window; HF uses the edition date; alpha and HN are current snapshots.',
+  notes: ['Edition is the content date in Asia/Shanghai, not the generation date. AIHOT hot topics use a rolling 48-hour window, aihotLatest pages the seven-day feed by publication time; HF uses the edition date; alpha and HN are current snapshots.',
     'This bounded discovery is not exhaustive. Follow event-specific original links and perform targeted X reads.'],
 }, null, 2), { mode: 0o600 });
 await writeFile(path.join(output, 'selection.json'), JSON.stringify({

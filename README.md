@@ -4,9 +4,9 @@
 
 整套流程完全由 **Antigravity（Gemini）及其并行 subagent** 驱动：
 - **零外部 LLM API**：不再依赖 `gemini-4-argon`、`gpt-6-luna`、`magpie`、`coproxy` 或任何 `DAILY_LLM_*` 配置；
-- **零二轮审稿阻塞**：每个群由独立 subagent（T3 Code 优先 `delegate_task`）直读消息与关键图片，一步产出含 `tldr`、`points`（精确消息溯源 `refs`）、正文、`emphasis` 与 `Bot 锐评` 的定稿；
+- **零二轮审稿阻塞**：每个群由独立 subagent 直读消息与关键图片，一步产出含 `tldr`、`points`（精确消息溯源 `refs`）、正文、`emphasis` 与 `Bot 锐评` 的定稿；
 - **聊天记录原生静态媒体**：已解码图片自动转 WebP 挂载进讨论面板，视频/语音/文件自动展示卡片并增量缓存链接预览；
-- **极简入库与合并发布**：`publish` 默认 `--skip-build` 0 秒纯数据入库（无需本地 `FEEDBACK_API_URL` 也不重复编 `dist/`），多日补发支持 `--no-push` 合并为单次推送由 GitHub Actions 统一测试、构建并部署。
+- 每次最终发布都会公开构建。配置既有 `CLOUDFLARE_ACCOUNT_ID` 时，补算搜索向量再重建。三项周增量或向量覆盖不完整时停止推送。多日补发可用 `--no-push` 暂存前几期。
 
 ## 日报 4 步流程
 
@@ -19,7 +19,7 @@
 3. daily.mjs finish D         打包 issues.json + 自动挂载媒体附件 + 增量链接预览 + 本地预览 + bot-input.json
         |                     主 agent 直出导览草稿并用 check-bot.mjs 校准排版
         v
-4. daily.mjs publish D        获准后 0 秒纯数据入库（--skip-build）-> commit -> push -> GitHub Actions 测试构建部署（--verify 可选回读核验）
+4. daily.mjs publish D        获准后入库、构建、补算、复检 -> commit -> push -> GitHub Actions 测试构建部署（--verify 回读核验）
                               多日补发前几期加 --no-push，最后一期统一 push 一次部署
 ```
 

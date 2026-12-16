@@ -241,7 +241,28 @@ export async function packageDaily({ date, batch: batchArg, external: externalAr
     });
   }
 
-  const issues = [{ id: date, date, label: `${date} 日报`, pages }];
+  const issue = { id: date, date, label: `${date} 日报`, pages };
+  const desk = await optionalJson(path.join(dayDir, 'desk.json'));
+  if (desk) {
+    const leads = Array.isArray(desk.leads) ? desk.leads : null;
+    if (leads) {
+      for (const lead of leads) {
+        if (!lead?.title?.trim() || !Array.isArray(lead.refs) || !lead.refs.length) {
+          throw new Error(`Invalid desk.json lead: ${JSON.stringify(lead)}`);
+        }
+        for (const [gid, n] of lead.refs) {
+          const target = pages.find(p => p.id === gid);
+          if (!target || !Number.isInteger(n) || n < 1 || n > target.stories.length) {
+            throw new Error(`desk.json ref ${gid}:${n} out of range`);
+          }
+        }
+      }
+      issue.desk = { leads };
+    } else if (Array.isArray(desk.features)) {
+      issue.desk = { features: desk.features };
+    }
+  }
+  const issues = [issue];
   if (/aeskey/.test(JSON.stringify(issues))) throw new Error('aeskey leaked into issues.json');
   await writeFile(path.join(batch, 'issues.json'), JSON.stringify(issues, null, 2) + '\n', { mode: 0o600 });
 

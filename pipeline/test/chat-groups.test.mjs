@@ -14,7 +14,10 @@ test('the template covers every public group with a distinct placeholder', () =>
   const groups = joinGroups(chatrooms);
   assert.deepEqual(groups.map(group => group.id), ids, 'reader order is kept');
   assert.equal(new Set(groups.map(group => group.username)).size, groups.length);
-  for (const [i, { username, ...publicFields }] of groups.entries()) assert.deepEqual(publicFields, publicGroups[i]);
+  for (const [i, { username, usernames, ...publicFields }] of groups.entries()) {
+    assert.deepEqual(usernames, [username]);
+    assert.deepEqual(publicFields, publicGroups[i]);
+  }
 });
 
 test('a group without a chatroom username is refused', () => {

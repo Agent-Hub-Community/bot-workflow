@@ -50,26 +50,40 @@ const selected = process.env.DAILY_GROUP
   ? groups.filter(group => group.id === process.env.DAILY_GROUP) : groups;
 if (!selected.length) throw new Error('Unknown DAILY_GROUP');
 for (const group of selected) {
-  let raw = [], exhausted = false;
-  let lastFirstId = null;
-  for (let offset = 0; offset < 10000; offset += 500) {
-    const stdout = wxHistory([
-      'history', group.username, '--since', date, '--until', nextDate,
-      '-n', '500', '--offset', String(offset), '--json',
-    ]);
-    const batch = JSON.parse(stdout.toString());
-    if (!Array.isArray(batch)) throw new Error(`Unexpected history response for ${group.id}`);
-    if (batch.length && batch[0]?.local_id !== undefined && batch[0].local_id === lastFirstId) {
-      throw new Error(`Repeated page for ${group.id}`);
+  const rooms = group.usernames?.length ? group.usernames : [group.username];
+  let raw = [], exhausted = true;
+  for (const room of rooms) {
+    let roomExhausted = false;
+    let lastFirstId = null;
+    for (let offset = 0; offset < 10000; offset += 500) {
+      const stdout = wxHistory([
+        'history', room, '--since', date, '--until', nextDate,
+        '-n', '500', '--offset', String(offset), '--json',
+      ]);
+      const batch = JSON.parse(stdout.toString());
+      if (!Array.isArray(batch)) throw new Error(`Unexpected history response for ${group.id}`);
+      if (batch.length && batch[0]?.local_id !== undefined && batch[0].local_id === lastFirstId) {
+        throw new Error(`Repeated page for ${group.id}`);
+      }
+      lastFirstId = batch[0]?.local_id ?? null;
+      raw.push(...(rooms.length > 1 ? batch.map(m => ({ ...m, _chatroom: room })) : batch));
+      if (batch.length < 500) { roomExhausted = true; break; }
     }
-    lastFirstId = batch[0]?.local_id ?? null;
-    raw.push(...batch);
-    if (batch.length < 500) { exhausted = true; break; }
+    if (!roomExhausted) { exhausted = false; break; }
   }
   if (!exhausted) throw new Error(`History limit reached for ${group.id}; do not summarize partial export.`);
   // wx's `time` text follows its daemon's time zone (PST on this Mac since the macOS 27 update), so it is
-  // rebuilt from the timestamp in the edition's zone.
-  raw = raw.filter(m => m.timestamp >= start && m.timestamp < cutoff).sort((a, b) => a.timestamp - b.timestamp || a.local_id - b.local_id)
+  // rebuilt from the timestamp in the edition's zone. Also deduplicate by local_id in case live messages
+  // shift offset pagination across page boundaries.
+  const seenIds = new Set();
+  raw = raw.filter(m => {
+    if (!(m.timestamp >= start && m.timestamp < cutoff)) return false;
+    if (m.local_id === undefined || m.local_id === null) return true;
+    const key = `${m._chatroom || ''}:${m.timestamp}:${m.local_id}`;
+    if (seenIds.has(key)) return false;
+    seenIds.add(key);
+    return true;
+  }).sort((a, b) => a.timestamp - b.timestamp || a.local_id - b.local_id)
     .map(m => ({ ...m, time: beijingTime(m.timestamp) }));
   await writeFile(path.join(out, `${group.id}.raw.json`), JSON.stringify(raw, null, 2), { mode: 0o600 });
   const senders = new Map();

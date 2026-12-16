@@ -30,22 +30,28 @@ async function save(file, data) {
   await chmod(file, 0o600);
 }
 
-function mediaHashes(home, cache, username, rows) {
-  const table = `Msg_${hash('md5', username)}`;
+function mediaHashes(home, cache, usernames, rows) {
+  const rooms = Array.isArray(usernames) ? usernames : [usernames];
   const shards = Object.entries(cache).filter(([name]) => /^message\/message_\d+\.db$/.test(name));
   const found = new Map();
-  for (const [, entry] of shards) {
-    const db = new DatabaseSync(entry.path, { readOnly: true });
-    try {
-      if (!db.prepare('SELECT 1 FROM sqlite_master WHERE name = ?').get(table)) continue;
-      const query = db.prepare(`SELECT packed_info_data AS packed FROM [${table}] WHERE local_id = ? AND create_time = ?`);
-      for (const row of rows) {
-        const hit = query.get(row.local_id, row.timestamp);
-        if (hit && !found.has(row.local_id)) found.set(row.local_id, imageFileHash(hit.packed));
-      }
-    } finally { db.close(); }
+  for (const room of rooms) {
+    const roomRows = rows.filter(row => (row._chatroom || rooms[0]) === room);
+    if (!roomRows.length) continue;
+    const table = `Msg_${hash('md5', room)}`;
+    for (const [, entry] of shards) {
+      const db = new DatabaseSync(entry.path, { readOnly: true });
+      try {
+        if (!db.prepare('SELECT 1 FROM sqlite_master WHERE name = ?').get(table)) continue;
+        const query = db.prepare(`SELECT packed_info_data AS packed FROM [${table}] WHERE local_id = ? AND create_time = ?`);
+        for (const row of roomRows) {
+          const key = `${room}:${row.local_id}`;
+          const hit = query.get(row.local_id, row.timestamp);
+          if (hit && !found.has(key)) found.set(key, imageFileHash(hit.packed));
+        }
+      } finally { db.close(); }
+    }
   }
-  const absent = rows.filter(row => row.type === '图片' && !found.has(row.local_id));
+  const absent = rows.filter(row => row.type === '图片' && !found.has(`${row._chatroom || rooms[0]}:${row.local_id}`));
   if (absent.length) throw new Error(`${absent.length} image messages are not in the wx cache under ${home}; rerun collect-daily.mjs first`);
   return found;
 }
@@ -57,7 +63,7 @@ export async function collectImages(date, batch, {
 } = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !batch) throw new Error('Usage: collect-images.mjs YYYY-MM-DD BATCH_DIR');
   if (!home) throw new Error('Set WX_ACTIVITY_HOME to the verified AgentHub account home.');
-  const chatrooms = Object.fromEntries((groups ?? await chatGroups()).map(group => [group.id, group.username]));
+  const chatrooms = Object.fromEntries((groups ?? await chatGroups()).map(group => [group.id, group.usernames || [group.username]]));
   const dayDir = path.resolve(batch, date);
   const accountDir = await realpath(path.dirname((await read(path.join(home, '.wx-cli/config.json'))).db_dir));
   const cache = await read(path.join(home, '.wx-cli/cache/_mtimes.json'));
@@ -65,7 +71,7 @@ export async function collectImages(date, batch, {
 
   const pages = [];
   const failures = [];
-  for (const [group, username] of Object.entries(chatrooms)) {
+  for (const [group, usernames] of Object.entries(chatrooms)) {
     const inputFile = path.join(dayDir, `${group}.input.json`);
     if (!await exists(inputFile)) continue;
     const input = await read(inputFile), raw = await read(path.join(dayDir, `${group}.raw.json`));
@@ -75,7 +81,7 @@ export async function collectImages(date, batch, {
     }
 
     const imageOrVideoIndexes = raw.flatMap((m, i) => (m.type === '图片' || m.type === '视频') ? [i] : []);
-    const hashes = imageOrVideoIndexes.length ? mediaHashes(home, cache, username, imageOrVideoIndexes.map(i => raw[i])) : new Map();
+    const hashes = imageOrVideoIndexes.length ? mediaHashes(home, cache, usernames, imageOrVideoIndexes.map(i => raw[i])) : new Map();
     const mediaDir = path.join(dayDir, 'media', group);
     await rm(mediaDir, { recursive: true, force: true });
     const ensureMediaDir = async () => {
@@ -88,13 +94,14 @@ export async function collectImages(date, batch, {
     const mediaRecords = [];
     for (let i = 0; i < raw.length; i++) {
       const m = raw[i];
+      const room = m._chatroom || usernames[0];
       const { id, time } = input.messages[i];
 
       if (m.type === '图片') {
         const record = { id, kind: 'image', local_id: m.local_id, time, quality: 'missing' };
         imageRecords.push(record);
         mediaRecords.push(record);
-        const located = await locateImage(path.join(accountDir, 'msg', 'attach'), username, m.timestamp, hashes.get(m.local_id));
+        const located = await locateImage(path.join(accountDir, 'msg', 'attach'), room, m.timestamp, hashes.get(`${room}:${m.local_id}`));
         if (!located.file) continue;
         try {
           const data = await readFile(located.file);
@@ -121,7 +128,7 @@ export async function collectImages(date, batch, {
       } else if (m.type === '视频') {
         const record = { id, kind: 'video', local_id: m.local_id, time };
         mediaRecords.push(record);
-        const located = await locateVideo(path.join(accountDir, 'msg', 'video'), m.timestamp, hashes.get(m.local_id));
+        const located = await locateVideo(path.join(accountDir, 'msg', 'video'), m.timestamp, hashes.get(`${room}:${m.local_id}`));
         if (located.video) {
           const st = await stat(located.video).catch(() => null);
           if (st && st.size <= MAX_MEDIA_BYTES) {

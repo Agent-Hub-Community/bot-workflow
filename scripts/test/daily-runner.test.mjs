@@ -51,6 +51,7 @@ test('finish runs package-daily, link-previews and preview with zero review patc
   });
   assert.deepEqual(steps.map(s => s.name), ['package-daily', 'link-previews', 'preview']);
   assert.equal(steps[1].optional, true);
+  assert.ok(steps[2].args.includes('--news'));
   assert.ok(steps[2].args.includes('--external-draft'));
 });
 
@@ -76,4 +77,34 @@ test('collect, finish, and publish dry-run succeed cleanly without external LLM 
     return '';
   };
   assert.equal(await publish({ date, batch, dryRun: true, verify: false }, { sh, log: () => {} }), 0);
+});
+
+test('only staged imports may skip a fresh catalog and a failed release prevents commit and push', async t => {
+  const batch = await mkdtemp(path.join(os.tmpdir(), 'agenthub-daily-check-'));
+  t.after(() => rm(batch, { recursive: true, force: true }));
+  await writeFile(path.join(batch, 'issues.json'), '[]');
+  for (const [options, flags] of [
+    [{ noPush: true }, ['--skip-build']],
+    [{}, ['--skip-d1']],
+    [{ localBuild: true }, []],
+  ]) {
+    const commands = [], runs = [];
+    const sh = (cmd, args) => {
+      commands.push([cmd, ...args]);
+      if (args.includes('--show-current')) return 'main';
+      return '';
+    };
+    const run = async step => {
+      runs.push(step);
+      if (step.name === 'release') throw new Error('coverage check failed');
+    };
+    const result = await publish({ date, batch, reports: batch, ...options }, {
+      sh, run, env: { CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32) }, log: () => {},
+    });
+    assert.equal(result, 1);
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0].name, 'release');
+    assert.deepEqual(runs[0].args.slice(1), ['--daily-batch', batch, ...flags]);
+    assert.ok(!commands.some(args => args.includes('push') || args.includes('commit') || args.includes('add')));
+  }
 });

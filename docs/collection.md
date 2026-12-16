@@ -17,4 +17,4 @@
    同时写出 `<date>/<group>.media.json`（并保留 `<group>.images.json`），不再调用外部视觉模型 API。
 2. Antigravity subagent 写群稿时直接用 `read_file` 查看解码后的本地图片，并可在 `draft.json` 的 `image_alts` 中写入简短说明。
 3. `scripts/package-daily.mjs` 按内容 MD5 去重把图片、视频、封面与文件复制到 `BATCH/attachments/{media,files}/`，自动挂载到每条讨论记录；`newspaper` 构建时打包并在讨论面板渲染图片预览、原生视频播放器、封面预览与带原文件名的下载卡片。
-4. 对历史已发布日报和周报，可随时运行 `WX_ACTIVITY_HOME=/Users/haoqing node "$BOT/scripts/backfill-media.mjs"` 批量补挂本机已有媒体与文件。
+4. 对历史已发布日报和周报，可随时运行 `WX_ACTIVITY_HOME=/path/to/account-home node "$BOT/scripts/backfill-media.mjs"` 批量补挂本机已有媒体与文件。

@@ -2,7 +2,7 @@
 // into published daily editions (newspaper/data/editions/*.json) and weekly editions
 // (newspaper/data/weekly-editions/*.json), deduplicated by content MD5 under newspaper/data/attachments/.
 // Idempotent: safe to re-run whenever new videos or files are opened in WeChat.
-//   WX_ACTIVITY_HOME=/Users/haoqing node "$BOT/scripts/backfill-media.mjs" [--dry-run]
+//   WX_ACTIVITY_HOME=/path/to/account-home node "$BOT/scripts/backfill-media.mjs" [--dry-run]
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync } from 'node:fs';
@@ -19,7 +19,7 @@ const { validateAttachments } = await load('lib/attachments.mjs');
 
 const dryRun = process.argv.includes('--dry-run');
 const home = process.env.WX_ACTIVITY_HOME;
-if (!home) throw new Error('Set WX_ACTIVITY_HOME=/Users/haoqing');
+if (!home) throw new Error('Set WX_ACTIVITY_HOME to the verified WeChat account home.');
 
 const ALLOWED_FILE_EXTS = new Set(['.avif', '.avi', '.doc', '.docx', '.flac', '.gif', '.html', '.jpeg', '.jpg', '.m4a', '.md', '.mkv', '.mov', '.mp3', '.mp4', '.ogg', '.pdf', '.png', '.ppt', '.pptx', '.txt', '.wav', '.webm', '.webp', '.xlsx', '.zip']);
 const IMAGE_MIMES = new Set(['jpg', 'png', 'webp']);

@@ -6,12 +6,13 @@ import { load } from '../lib/newspaper-root.mjs';
 const { groups: publicGroups, collectedGroups: publicCollectedGroups } = await load('lib/groups.mjs');
 const privateFile = new URL('./groups.private.mjs', import.meta.url);
 
-// Every public field plus `username`, in reader order. Tests pass the template's chatrooms here.
+// Every public field plus `username` (primary) and `usernames` (array of 1+ rooms), in reader order.
 export function joinGroups(chatrooms, list = publicGroups) {
   return list.map(group => {
-    const username = chatrooms[group.id];
-    if (!username) throw new Error(`No chatroom username for ${group.id}; add it to pipeline/groups.private.mjs`);
-    return { ...group, username };
+    const raw = chatrooms[group.id];
+    const usernames = Array.isArray(raw) ? raw : (raw ? [raw] : []);
+    if (!usernames.length) throw new Error(`No chatroom username for ${group.id}; add it to pipeline/groups.private.mjs`);
+    return { ...group, username: usernames[0], usernames };
   });
 }
 
@@ -23,8 +24,11 @@ export async function privateConfig() {
       throw new Error('Missing pipeline/groups.private.mjs. Copy groups.example.mjs to groups.private.mjs and fill in the real values.');
     }
     const config = await import(privateFile.href);
-    for (const [id, username] of Object.entries(config.chatrooms || {})) {
-      if (!/^\d+@chatroom$/.test(username)) throw new Error(`groups.private.mjs: ${id} still has a placeholder chatroom username`);
+    for (const [id, entry] of Object.entries(config.chatrooms || {})) {
+      const list = Array.isArray(entry) ? entry : [entry];
+      if (!list.length || list.some(u => !/^\d+@chatroom$/.test(u))) {
+        throw new Error(`groups.private.mjs: ${id} still has a placeholder chatroom username`);
+      }
     }
     return { chatrooms: config.chatrooms || {} };
   })();

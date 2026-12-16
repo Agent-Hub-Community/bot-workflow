@@ -59,14 +59,17 @@ export async function prepareReleaseActivity(batch, {
   for (const [source, entry] of Object.entries(cache).filter(([s]) => /^message\/message_\d+\.db$/.test(s))) {
     const db = new DatabaseSync(entry.path, { readOnly: true });
     try {
-      for (const { id, username } of knownGroups) {
-        const table = `Msg_${createHash('md5').update(username).digest('hex')}`;
-        if (!db.prepare('SELECT name FROM sqlite_master WHERE name = ?').get(table)) continue;
-        rows.push(...db.prepare(`SELECT m.local_id AS local, CAST(m.server_id AS TEXT) AS server,
-          m.create_time AS timestamp, m.local_type AS type, n.user_name AS sender,
-          m.message_content AS content, m.WCDB_CT_message_content AS compressed
-          FROM ${table} m LEFT JOIN Name2Id n ON n.rowid = m.real_sender_id
-          WHERE m.create_time < ?`).all(end).map(row => ({ ...row, group: id, shard: source })));
+      for (const group of knownGroups) {
+        const { id } = group;
+        for (const username of (group.usernames || [group.username])) {
+          const table = `Msg_${createHash('md5').update(username).digest('hex')}`;
+          if (!db.prepare('SELECT name FROM sqlite_master WHERE name = ?').get(table)) continue;
+          rows.push(...db.prepare(`SELECT m.local_id AS local, CAST(m.server_id AS TEXT) AS server,
+            m.create_time AS timestamp, m.local_type AS type, n.user_name AS sender,
+            m.message_content AS content, m.WCDB_CT_message_content AS compressed
+            FROM ${table} m LEFT JOIN Name2Id n ON n.rowid = m.real_sender_id
+            WHERE m.create_time < ?`).all(end).map(row => ({ ...row, group: id, shard: source })));
+        }
       }
     } finally { db.close(); }
   }

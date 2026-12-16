@@ -88,4 +88,20 @@ test('packageDaily packages Antigravity drafts, auto-mounts media attachments, a
   const botMsg = `${botInput.firstLine}\n${botInput.overviewUrl}\n\n【一群】新框架实测晒出对比截图，群友还顺手甩出完整 PDF 测试报告。`;
   const checked = checkBotMessage(botMsg, botInput);
   assert.equal(checked.ok, true);
+  assert.equal(checked.mode, 'legacy');
+
+  const editorialMsg = [
+    botInput.firstLine,
+    botInput.overviewUrl,
+    '',
+    '【今日头条】',
+    '· 新框架实测晒出对比截图，并附完整 PDF 测试报告。',
+    '',
+    '【社区亮点】',
+    '· 群友继续跟进基准细节与复现成本（一群）',
+  ].join('\n');
+  const checkedEditorial = checkBotMessage(editorialMsg, botInput);
+  assert.equal(checkedEditorial.ok, true);
+  assert.equal(checkedEditorial.mode, 'editorial');
+  assert.match(botInput.overviewUrl, new RegExp(`/edition/${date}/$`));
 });

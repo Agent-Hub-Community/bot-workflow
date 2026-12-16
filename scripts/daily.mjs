@@ -135,7 +135,7 @@ export function buildFinishPlan({ date, batch, external, has, bot = botDir, news
     { name: 'link-previews', optional: true,
       args: [path.join(scripts, 'fetch-link-previews.mjs'), '--batch', batch] },
     { name: 'preview',
-      args: [path.join(newspaper, 'scripts/prepare-preview.mjs'), '--date', date, '--batch', batch,
+      args: [path.join(newspaper, 'scripts/prepare-preview.mjs'), '--news', '--date', date, '--batch', batch,
         ...(withExternal ? ['--external-draft', final, ...(withSelection ? ['--external-selection', selection] : [])] : [])] },
   ];
 }
@@ -165,7 +165,7 @@ export async function finish(options, { run = execute, log = console.log } = {})
     }
     log(`[完成] ${step.name} ${Math.round((Date.now() - begin) / 1000)}s`);
   }
-  log(`用时 ${Math.round((Date.now() - started) / 1000)}s\n本地预览根目录 ${path.join(batch, 'preview')}`);
+  log(`用时 ${Math.round((Date.now() - started) / 1000)}s\n本地预览根目录 ${path.join(batch, 'news-preview')}`);
   log(`导览输入 ${path.join(batch, 'bot-input.json')}`);
   return 0;
 }
@@ -237,7 +237,9 @@ export async function publish(options, { env = process.env, log = console.log, s
     const withSelection = Boolean(withExternal && selection && existsSync(selection));
     await step('release', () => run({ name: 'release', env: childEnv, args: [path.join(rootDir, 'scripts/release.mjs'),
       '--daily-batch', batch,
-      ...(options.localBuild ? [] : ['--skip-build']),
+      // A final push must check a freshly built catalog, including all earlier --no-push batches.
+      // Retain the explicit --local-build opt-in for writing the remote feedback catalog.
+      ...(options.localBuild ? [] : [options.noPush ? '--skip-build' : '--skip-d1']),
       ...(withExternal ? ['--external-draft', final, ...(withSelection ? ['--external-selection', selection] : [])] : [])] }, logs));
     await run({ name: 'link-previews', env: childEnv, args: [path.join(botDir, 'scripts/fetch-link-previews.mjs'), '--batch', batch] }, logs)
       .catch(error => log(`[警告] link-previews 未完成（不阻断发布）：${error.message}`));
